@@ -297,12 +297,10 @@ or privileged `nsIAccessibilityService`).
 
 ## Milestones
 
-1. Spikes S1-S5 and the decision record (this file updated).
-2. Daemon + MCP shim + extension: the 20 tools, per-session groups, permission modes;
-   benchmark passes against the targets from all three harnesses.
-3. Relay + web chat access: claude.ai first, then ChatGPT and Gemini.
-4. Switch the workstations: Firefox in, Brave and Claude in Chrome kept until (2) passes on
-   that host, then retired (`assistant-plan.md` P1 step list). Archive the old repo.
+1. **Done** — Spikes S1-S3, S5-S7 and the decision record (this file updated). (S4 waits for `oci-edge` deploy approval.)
+2. **Done (local, `0.8.1-dev`)** — Daemon + MCP shim + extension + autoconfig: all 20 tools, per-session tab groups, permission modes, security guards; E2E & benchmark beat S5 targets across every tool (5–27 ms median vs 30–1371 ms on Claude in Chrome); per-run MCP registration verified for Claude Code, OpenCode, and `agy`.
+3. **Done (local code & tests, `0.9.0-dev`)** — `packages/relay/` (Streamable HTTP MCP + OAuth 2.1 PKCE/DCR + outbound WSS tunnel + 503 when web chat off) and `docs/relay-deploy.md`. Pending owner approval: deploy to `oci-edge` and run Spike S4 against claude.ai, ChatGPT, and Gemini.
+4. **Pending** — AMO unlisted signing, workstation switch (Firefox in, Brave retired), and `1.0.0` tag/release.
 
 ## Owner decisions
 

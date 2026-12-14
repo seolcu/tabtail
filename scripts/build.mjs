@@ -52,5 +52,31 @@ async function buildExtension() {
   await cp(resolve(extDir, "popup.html"), resolve(outdir, "popup.html"));
 }
 
-await Promise.all([buildDaemon(), buildExtension()]);
-console.log("Built daemon and extension.");
+async function buildRelay() {
+  const outdir = resolve(root, "packages/relay/dist");
+  await mkdir(outdir, { recursive: true });
+  await Promise.all([
+    build({
+      entryPoints: [resolve(root, "packages/relay/src/cli.ts")],
+      bundle: true,
+      platform: "node",
+      target: "node22",
+      format: "esm",
+      outfile: resolve(outdir, "cli.js"),
+      banner: { js: "#!/usr/bin/env node" },
+      sourcemap: true,
+    }),
+    build({
+      entryPoints: [resolve(root, "packages/relay/src/index.ts")],
+      bundle: true,
+      platform: "node",
+      target: "node22",
+      format: "esm",
+      outfile: resolve(outdir, "index.js"),
+      sourcemap: true,
+    }),
+  ]);
+}
+
+await Promise.all([buildDaemon(), buildExtension(), buildRelay()]);
+console.log("Built daemon, extension, and relay.");

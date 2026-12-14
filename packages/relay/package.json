@@ -1,0 +1,12 @@
+{
+  "name": "@tabtail/relay",
+  "version": "0.9.0-dev",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "tabtail-relay": "./dist/cli.js"
+  },
+  "dependencies": {
+    "@tabtail/shared": "*"
+  }
+}

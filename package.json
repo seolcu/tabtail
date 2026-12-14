@@ -1,6 +1,6 @@
 {
   "name": "tabtail-monorepo",
-  "version": "0.8.1-dev",
+  "version": "0.9.0-dev",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -10,7 +10,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/daemon && tsc --noEmit -p packages/extension",
+    "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/daemon && tsc --noEmit -p packages/extension && tsc --noEmit -p packages/relay",
     "build": "node scripts/build.mjs",
     "test": "npm run build && node --test 'packages/*/test/*.test.mjs'"
   },

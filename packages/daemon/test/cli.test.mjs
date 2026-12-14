@@ -5,9 +5,9 @@ import test from "node:test";
 
 const cliPath = resolve(import.meta.dirname, "../dist/cli.js");
 
-test("tabtail --version prints 0.8.0-dev", () => {
+test("tabtail --version prints 0.9.0-dev", () => {
   const out = execFileSync(process.execPath, [cliPath, "--version"], {
     encoding: "utf8",
   }).trim();
-  assert.equal(out, "tabtail 0.8.0-dev");
+  assert.equal(out, "tabtail 0.9.0-dev");
 });

@@ -20,6 +20,7 @@ import {
 } from "@tabtail/shared";
 import { BidiClient } from "./bidi.js";
 import { encodeGif, type GifFrame } from "./gif.js";
+import { RelayClient } from "./relay-client.js";
 import { AuditLogger, PermissionManager, validateUploadPaths } from "./security.js";
 
 export function defaultRuntimeDir(): string {
@@ -108,6 +109,7 @@ export class TabtailDaemon {
 
   private clientServer: Server | null = null;
   private nativeServer: Server | null = null;
+  private relayClient: RelayClient | null = null;
   private switchWaiters: Array<(deviceId: string) => void> = [];
 
   constructor(opts?: {
@@ -115,11 +117,22 @@ export class TabtailDaemon {
     nativeSocketPath?: string;
     bidiUrl?: string;
     activeDir?: string;
+    relayUrl?: string;
+    relaySecret?: string;
   }) {
     this.socketPath = opts?.socketPath ?? process.env.TABTAIL_SOCKET ?? defaultSocketPath();
     this.nativeSocketPath =
       opts?.nativeSocketPath ?? process.env.TABTAIL_NATIVE_SOCKET ?? defaultNativeSocketPath();
     this.bidi = new BidiClient(opts?.bidiUrl, opts?.activeDir);
+
+    const relayUrl = opts?.relayUrl ?? process.env.TABTAIL_RELAY_URL;
+    const relaySecret = opts?.relaySecret ?? process.env.TABTAIL_RELAY_DAEMON_SECRET;
+    if (relayUrl && relaySecret) {
+      this.relayClient = new RelayClient(relayUrl, relaySecret, {
+        getBrowsers: () => this.getConnectedBrowsers(),
+        dispatch: (req) => this.dispatchRequest(req),
+      });
+    }
   }
 
   async start(): Promise<void> {
@@ -152,12 +165,14 @@ export class TabtailDaemon {
       }),
     ]);
 
+    this.relayClient?.start();
     process.stderr.write(
       `tabtail daemon ${VERSION} listening on ${this.socketPath} (native: ${this.nativeSocketPath})\n`,
     );
   }
 
   stop(): void {
+    this.relayClient?.stop();
     this.bidi.close();
     this.clientServer?.close();
     this.nativeServer?.close();
@@ -220,6 +235,7 @@ export class TabtailDaemon {
             pending: new Map(),
           };
           this.browsers.set(deviceId, conn);
+          this.relayClient?.notifyBrowsersUpdated();
           // Warm BiDi in the background so log/network/dialog events are captured from the first navigate.
           void this.bidi.ensureConnected(4000).catch(() => {});
           this.sendToExtension(conn, {
@@ -235,6 +251,7 @@ export class TabtailDaemon {
           const payload = (msg.payload as Record<string, unknown>) ?? {};
           if (msg.action === "webChatToggled") {
             conn.info.webChatEnabled = Boolean(payload.enabled);
+            this.relayClient?.notifyBrowsersUpdated();
           } else if (msg.action === "switchBrowserAccepted") {
             const devId = conn.info.deviceId;
             const waiters = this.switchWaiters.splice(0);
@@ -260,6 +277,7 @@ export class TabtailDaemon {
     const cleanup = (): void => {
       if (conn) {
         this.browsers.delete(conn.info.deviceId);
+        this.relayClient?.notifyBrowsersUpdated();
         for (const p of conn.pending.values()) {
           clearTimeout(p.timer);
           p.reject(new Error("Firefox extension disconnected"));
