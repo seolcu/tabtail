@@ -50,7 +50,9 @@ async function render(): Promise<void> {
     const card = document.createElement("div");
     card.className = "card";
     const title = document.createElement("div");
-    title.innerHTML = `<strong>${p.domain}</strong> (${p.clientKind})`;
+    const strong = document.createElement("strong");
+    strong.textContent = p.domain;
+    title.append(strong, ` (${p.clientKind})`);
     const body = document.createElement("div");
     body.className = "muted";
     body.textContent = p.summary;
