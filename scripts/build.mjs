@@ -8,16 +8,27 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 async function buildDaemon() {
   const outdir = resolve(root, "packages/daemon/dist");
   await mkdir(outdir, { recursive: true });
-  await build({
-    entryPoints: [resolve(root, "packages/daemon/src/cli.ts")],
-    bundle: true,
-    platform: "node",
-    target: "node22",
-    format: "esm",
-    outfile: resolve(outdir, "cli.js"),
-    banner: { js: "#!/usr/bin/env node" },
-    sourcemap: true,
-  });
+  await Promise.all([
+    build({
+      entryPoints: [resolve(root, "packages/daemon/src/cli.ts")],
+      bundle: true,
+      platform: "node",
+      target: "node22",
+      format: "esm",
+      outfile: resolve(outdir, "cli.js"),
+      banner: { js: "#!/usr/bin/env node" },
+      sourcemap: true,
+    }),
+    build({
+      entryPoints: [resolve(root, "packages/daemon/src/index.ts")],
+      bundle: true,
+      platform: "node",
+      target: "node22",
+      format: "esm",
+      outfile: resolve(outdir, "index.js"),
+      sourcemap: true,
+    }),
+  ]);
 }
 
 async function buildExtension() {
