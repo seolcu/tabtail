@@ -39,6 +39,7 @@ async function buildExtension() {
     entryPoints: [
       resolve(extDir, "src/background.ts"),
       resolve(extDir, "src/content.ts"),
+      resolve(extDir, "src/popup.ts"),
     ],
     bundle: true,
     platform: "browser",
@@ -48,6 +49,7 @@ async function buildExtension() {
     sourcemap: true,
   });
   await cp(resolve(extDir, "manifest.json"), resolve(outdir, "manifest.json"));
+  await cp(resolve(extDir, "popup.html"), resolve(outdir, "popup.html"));
 }
 
 await Promise.all([buildDaemon(), buildExtension()]);
