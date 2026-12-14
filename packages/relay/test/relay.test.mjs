@@ -127,6 +127,8 @@ test("relay OAuth 2.1 PKCE, 503 when web chat off, and outbound WS tunnel to dae
         body: JSON.stringify({
           grant_type: "authorization_code",
           code: approve.code,
+          client_id: reg.client_id,
+          redirect_uri: "https://claude.ai/api/mcp/auth_callback",
           code_verifier: verifier,
         }),
       })
@@ -208,5 +210,133 @@ test("relay OAuth 2.1 PKCE, 503 when web chat off, and outbound WS tunnel to dae
     daemon.stop();
     relay.stop();
     rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("relay OAuth hardening: XSS escaping, CSP, redirect_uri checks, body cap, and rate limits", async () => {
+  const relay = new TabtailRelay({
+    hosts: ["127.0.0.1"],
+    port: 0,
+    daemonSecret: "daemon-sec",
+    adminSecret: "admin-sec",
+    registerRateLimit: { max: 4, windowMs: 60_000 },
+    approveRateLimit: { max: 3, windowMs: 60_000 },
+  });
+  const { url: baseUrl } = await relay.start();
+
+  try {
+    // 1. Reject non-https non-loopback and javascript: redirect URIs
+    const badHttp = await fetch(`${baseUrl}/oauth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: "bad", redirect_uris: ["http://evil.example/cb"] }),
+    });
+    assert.equal(badHttp.status, 400);
+
+    const badJs = await fetch(`${baseUrl}/oauth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: "bad", redirect_uris: ["javascript:alert(1)"] }),
+    });
+    assert.equal(badJs.status, 400);
+
+    // 2. Register XSS client name with valid https + loopback redirect_uris
+    const regResp = await fetch(`${baseUrl}/oauth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: `<script>alert(1)</script><b>x</b>`,
+        redirect_uris: ["https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:9999/cb"],
+      }),
+    });
+    assert.equal(regResp.status, 201);
+    const reg = await regResp.json();
+
+    // 3. GET /oauth/authorize rejects unregistered redirect_uri
+    const badAuth = await fetch(
+      `${baseUrl}/oauth/authorize?client_id=${encodeURIComponent(reg.client_id)}&redirect_uri=${encodeURIComponent("https://attacker.example/steal")}&code_challenge=abc`,
+    );
+    assert.equal(badAuth.status, 400);
+
+    // 4. GET /oauth/authorize escapes HTML and sends strict CSP + X-Frame-Options
+    const xssState = `"><img src=x onerror=alert(1)>`;
+    const authResp = await fetch(
+      `${baseUrl}/oauth/authorize?client_id=${encodeURIComponent(reg.client_id)}&redirect_uri=${encodeURIComponent("https://claude.ai/api/mcp/auth_callback")}&state=${encodeURIComponent(xssState)}&code_challenge=abc`,
+    );
+    assert.equal(authResp.status, 200);
+    assert.equal(authResp.headers.get("x-frame-options"), "DENY");
+    assert.ok(authResp.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
+    const html = await authResp.text();
+    assert.ok(!html.includes("<script>"), "raw <script> must not appear in HTML");
+    assert.ok(!html.includes("<b>x</b>"), "raw <b> must not appear in HTML");
+    assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;&lt;b&gt;x&lt;/b&gt;"));
+    assert.ok(!html.includes("<img src=x"), "state attribute injection must be escaped");
+
+    // 5. POST /oauth/approve rejects mismatched redirect_uri
+    const badApproveUri = await fetch(`${baseUrl}/oauth/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_id: reg.client_id,
+        redirect_uri: "https://attacker.example/steal",
+        code_challenge: "abc",
+        admin_secret: "admin-sec",
+      }),
+    });
+    assert.equal(badApproveUri.status, 400);
+
+    // 6. POST /oauth/token rejects mismatched redirect_uri
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const okApprove = await (
+      await fetch(`${baseUrl}/oauth/approve`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: reg.client_id,
+          redirect_uri: "http://127.0.0.1:9999/cb",
+          code_challenge: challenge,
+          admin_secret: "admin-sec",
+        }),
+      })
+    ).json();
+    const badTok = await fetch(`${baseUrl}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "authorization_code",
+        code: okApprove.code,
+        redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+        code_verifier: verifier,
+      }),
+    });
+    assert.equal(badTok.status, 400);
+
+    // 7. Rate limit on /oauth/approve (limit=3, already used 2 -> 3rd ok/403, 4th -> 429)
+    await fetch(`${baseUrl}/oauth/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ admin_secret: "wrong" }),
+    });
+    const rlApprove = await fetch(`${baseUrl}/oauth/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ admin_secret: "wrong" }),
+    });
+    assert.equal(rlApprove.status, 429);
+    assert.ok(rlApprove.headers.get("retry-after"));
+
+    // 8. Oversized body (>16 KiB) on /oauth/register -> 413 (using different X-Forwarded-For IP)
+    const bigResp = await fetch(`${baseUrl}/oauth/register`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-for": "203.0.113.5",
+      },
+      body: JSON.stringify({ client_name: "a".repeat(20_000), redirect_uris: ["https://example.com/cb"] }),
+    });
+    assert.equal(bigResp.status, 413);
+  } finally {
+    relay.stop();
   }
 });

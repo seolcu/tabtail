@@ -116,10 +116,10 @@ Measured against Claude in Chrome on Brave **before** building, with one benchma
 (TodoMVC, local static fixtures, read-only real sites such as a Danawa search), run from
 Claude Code on both:
 
-- per-tool latency p50/p95 no worse than Claude in Chrome (S5 suggests far better is possible: its stdio path goes through Claude's cloud bridge);
-- `read_page` / `get_page_text` / `find` output tokens within 1.1x on the same pages;
-- screenshot bytes no larger at the same resolution;
-- task success rate at least equal.
+- per-tool latency p50/p95 no worse than Claude in Chrome (S5 suggests far better is possible: its stdio path goes through Claude's cloud bridge) — **measured on local fixture (`0.8.1-dev`), all tools 4x–130x faster than S5**;
+- `read_page` / `get_page_text` / `find` output tokens within 1.1x on the same pages — **open (not yet measured on identical Wikipedia/real pages)**;
+- screenshot bytes no larger at the same resolution — **open (not yet measured on identical pages/resolutions)**;
+- task success rate at least equal — **open (TodoMVC & Danawa side-by-side suite not yet run)**.
 
 Hop count is the same as Chrome's (MCP shim → daemon → extension or BiDi), the daemon stays
 warm, and nothing runs `claude -p` on the hot path.
@@ -129,8 +129,7 @@ warm, and nothing runs `claude -p` on the hot path.
 - Page text is untrusted (prompt injection). Every tool call is logged locally.
 - **Web chat access is off by default**: a toolbar switch turns it on, and it turns itself
   off after idle. While it is off, the relay answers 503.
-- Relay auth: OAuth with approval of new clients in the local Firefox (not "none", since the
-  endpoint controls a real browser). Exact flow decided in spike S4.
+- Relay auth: OAuth 2.1 (PKCE S256 + bounded DCR, exact `redirect_uri` match on authorize/approve/token, https-or-loopback only, HTML-escaped consent page with strict CSP and `X-Frame-Options: DENY`, per-IP rate limiting on `/oauth/register` and `/oauth/approve`). **Stopgap deviation (`0.9.0-dev`):** new clients are currently approved via a `timingSafeEqual`-checked relay passphrase (`TABTAIL_RELAY_ADMIN_SECRET` in Proton Pass) rather than an interactive prompt inside the local Firefox toolbar popup, so connectors can be authorized headlessly (e.g. from mobile or before Firefox is open) while S4 tests real connector OAuth timeouts; local Firefox popup approval over the daemon tunnel remains a planned upgrade.
 - **Every client works in the owner's logged-in profile** (owner, 2026-12-15, as Claude in
   Chrome does), web chats included. Containers are not used. The guard is Claude in Chrome's
   own model: per-site permission prompts (allow once / always) shown in the extension, and a
@@ -257,9 +256,16 @@ trusted BiDi clicks (`isTrusted === true`), `file_upload` `~/.ssh` refusal + all
 `upload_image` (`ss_1`), `gif_creator` GIF89a export, `read_console_messages`,
 `read_network_requests` (`Authorization: [REDACTED]`), and `browser_batch` (nested refused).
 
-Not done: **S4** (needs a public test endpoint on `oci-edge` and the owner's three web-chat
-accounts: an execution step, left for the go-ahead) and the rest of S6 (side panel behaviour,
-permission prompts).
+**S4 remote MCP relay (partial, 2026-12-15):** `tabtail-relay` is live on `oci-edge` at
+`https://tabtail.seolcu.com` (bound to `127.0.0.1` and `100.91.99.24` only, fronted by Caddy,
+watched by Uptime Kuma monitors 55–56). Verified live: TLS, OAuth discovery metadata (`200`),
+tailnet-only `/ws/daemon` and `/healthz` (`404` publicly), unauthenticated `/mcp` (`401`),
+non-https / mismatched `redirect_uri` rejection (`400`), HTML-escaped `/oauth/authorize` with
+strict CSP and `X-Frame-Options: DENY`, and `503` when web chat is off. **Still untested:**
+connecting the owner's actual `claude.ai`, ChatGPT (developer mode), and Gemini (custom apps)
+accounts from Korea, verifying ChatGPT write-tool policy and Gemini custom-app availability,
+and measuring live web-chat round-trip latency. Also still open: the rest of S6 (side panel
+behaviour, permission prompts).
 
 **S7 privileged channel vs zero-channel autoconfig (2026-12-15, `spikes/s7/`):** tested both
 options in a throwaway Firefox 162.0 profile inside nested `kwin_wayland --virtual` (using a

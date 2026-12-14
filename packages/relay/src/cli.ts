@@ -1,6 +1,12 @@
 import { TabtailRelay } from "./relay.js";
 
-const host = process.env.TABTAIL_RELAY_HOST ?? "127.0.0.1";
+const hostsEnv = process.env.TABTAIL_RELAY_HOSTS;
+const hosts = hostsEnv
+  ? hostsEnv
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean)
+  : [process.env.TABTAIL_RELAY_HOST ?? "127.0.0.1"];
 const port = Number(process.env.TABTAIL_RELAY_PORT ?? "8787");
 const publicBaseUrl = process.env.TABTAIL_RELAY_PUBLIC_URL;
 const daemonSecret = process.env.TABTAIL_RELAY_DAEMON_SECRET ?? "";
@@ -14,7 +20,7 @@ if (!daemonSecret || !adminSecret) {
 }
 
 const relay = new TabtailRelay({
-  host,
+  hosts,
   port,
   daemonSecret,
   adminSecret,
@@ -22,7 +28,7 @@ const relay = new TabtailRelay({
 });
 
 const info = await relay.start();
-process.stderr.write(`tabtail-relay listening on ${info.url}\n`);
+process.stderr.write(`tabtail-relay listening on ${hosts.join(", ")}:${info.port} (${info.url})\n`);
 
 const shutdown = (): void => {
   relay.stop();
