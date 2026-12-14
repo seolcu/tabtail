@@ -1,6 +1,8 @@
 # Firefox autoconfig
 
-This directory will hold the minimal Firefox autoconfig that:
+Minimal Firefox autoconfig targeting Firefox release (Fedora 45 ships Firefox 162):
 
-1. Starts Mozilla's built-in `RemoteControlServers` on demand without setting `navigator.webdriver`.
-2. Keeps agent-group background tabs active (`docShellIsActive = true`), using the channel chosen by Spike S7 (see [docs/design.md](../docs/design.md)).
+- [tabtail-autoconfig.js](tabtail-autoconfig.js): placed in `<firefox-dir>/defaults/pref/` to load `tabtail.cfg`.
+- [tabtail.cfg](tabtail.cfg): placed in `<firefox-dir>/`:
+  1. Uses `defaultPref` only (nothing persisted to `prefs.js`) and calls Mozilla's `RemoteControlServers.start()`/`stop()` on demand when `$XDG_RUNTIME_DIR/tabtail/active/<pid>` is fresh, keeping `navigator.webdriver === false` and Firefox's remote-control cue intact.
+  2. Implements Spike S7 Option B (zero IPC channel): watches `TabGrouped`, `TabUngrouped`, and `TabSwitchDone` so background tabs inside `tabtail:*` tab groups keep `docShellIsActive = true`.
