@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { hostname } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   VERSION,
@@ -220,6 +220,8 @@ export class TabtailDaemon {
             pending: new Map(),
           };
           this.browsers.set(deviceId, conn);
+          // Warm BiDi in the background so log/network/dialog events are captured from the first navigate.
+          void this.bidi.ensureConnected(4000).catch(() => {});
           this.sendToExtension(conn, {
             id: msg.id,
             type: "response",
@@ -889,7 +891,27 @@ export class TabtailDaemon {
         params: { ref, attr: "data-tabtail-upload", value: marker },
       });
       const ctx = await this.resolveBidiContext(conn, tabId);
-      await this.bidi.setFilesByCss(ctx, `[data-tabtail-upload="${marker}"]`, check.resolvedPaths);
+      try {
+        await this.bidi.setFilesByCss(
+          ctx,
+          `[data-tabtail-upload="${marker}"]`,
+          check.resolvedPaths,
+        );
+      } catch {
+        // Firefox release with isBrowserAutomation=false + content sandbox can
+        // reject BiDi input.setFiles with InvalidStateError; fall back to
+        // DataTransfer File injection using the already-validated <=10MB files.
+        const files = check.resolvedPaths.map((p) => ({
+          name: basename(p),
+          data: readFileSync(p).toString("base64"),
+          mimeType: "application/octet-stream",
+        }));
+        await this.callExtension(conn, "contentAction", {
+          tabId,
+          method: "setInputFiles",
+          params: { ref, files },
+        });
+      }
       return {
         content: [
           {

@@ -254,10 +254,10 @@ async function main() {
   let rpc = null;
 
   try {
-    // 1. Start nested kwin_wayland --virtual
-    kwin = spawn("kwin_wayland", ["--virtual", "--socket", waylandSock], {
+    // 1. Start nested kwin_wayland --virtual (KDE_DEBUG=1 suppresses DrKonqi crash popups on teardown)
+    kwin = spawn("kwin_wayland", ["--virtual", "--no-lockscreen", "--socket", waylandSock], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env },
+      env: { ...process.env, KDE_DEBUG: "1" },
     });
     const waylandPath = join(process.env.XDG_RUNTIME_DIR, waylandSock);
     if (!(await waitForFile(waylandPath, 10000))) {
@@ -393,7 +393,7 @@ async function main() {
     }
     if (kwin && !kwin.killed) {
       kwin.kill("SIGTERM");
-      await delay(500);
+      await delay(2000);
       if (kwin.exitCode === null) kwin.kill("SIGKILL");
     }
     httpServer.close();

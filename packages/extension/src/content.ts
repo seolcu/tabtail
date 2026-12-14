@@ -458,6 +458,27 @@ function getRefCenter(ref: string): { x: number; y: number } {
   };
 }
 
+function setInputFiles(params: {
+  ref: string;
+  files: Array<{ name: string; data: string; mimeType: string }>;
+}): { text: string } {
+  const el = resolveRef(params.ref);
+  if (!(el instanceof HTMLInputElement) || el.type !== "file") {
+    throw new Error(`Element ${params.ref} is not a file input.`);
+  }
+  const dt = new DataTransfer();
+  for (const f of params.files) {
+    const bin = atob(f.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    dt.items.add(new File([bytes], f.name, { type: f.mimeType || "application/octet-stream" }));
+  }
+  el.files = dt.files;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return { text: `Attached ${params.files.length} file(s) to ${params.ref}.` };
+}
+
 function uploadImage(params: {
   data: string;
   mimeType: string;
@@ -531,6 +552,12 @@ browser.runtime.onMessage.addListener((message: unknown) => {
         el.setAttribute(String(p.attr ?? "data-tabtail-upload"), String(p.value ?? "1"));
         return Promise.resolve({ ok: true });
       }
+      case "setInputFiles":
+        return Promise.resolve(
+          setInputFiles(
+            p as { ref: string; files: Array<{ name: string; data: string; mimeType: string }> },
+          ),
+        );
       case "upload_image":
         return Promise.resolve(
           uploadImage(

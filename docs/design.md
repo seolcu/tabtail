@@ -100,7 +100,7 @@ Minimal TypeScript toolchain targeting Node.js 22+ and Firefox release (Fedora 4
 | Agent tab keeps working while the owner uses another tab | Same placement as Claude Code (inactive tab in the owner's window); the autoconfig watches agent tab groups (`TabGrouped`/`TabUngrouped`/`TabSwitchDone`) and keeps `docShellIsActive = true` with zero IPC channel (S1, S7) | low-medium: ~45-line autoconfig |
 | `read_page` | DOM-computed tree in a content script, matching Claude in Chrome's output format (its output looks DOM-derived, S6); engine tree kept as an option (S2) | low |
 | `find` with a small hosted model | Local ranking over the tree by default; optional model command | low |
-| `file_upload` | BiDi `input.setFiles`; keep refusing credential paths | low |
+| `file_upload` | BiDi `input.setFiles` with DataTransfer `File` fallback (Firefox 162 release with `isBrowserAutomation: false` + content sandbox can reject `input.setFiles` with `InvalidStateError`); keep refusing credential paths and 10 MB cap | low |
 | Dialogs | BiDi prompt events, reported, never auto-answered | low |
 | Console and network logs | BiDi `log` / `network` events | low |
 | Screenshots, zoom, GIF | BiDi `captureScreenshot` (JPEG, scaled); GIF encoding in the daemon | low |
@@ -235,6 +235,27 @@ machine, which explains most of the gap. Behaviour seen: the agent tab was visib
 group's tabs; results carry `<system-reminder>` nudges such as preferring `browser_batch`;
 `find` answered "78 elements share words with the query; the 20 closest:" plus refs (a
 word-overlap ranking, no model, on this path). Mirror those formats.
+
+**Milestone 2 E2E & benchmark (2026-12-15, `test/e2e-firefox.mjs`):** full stack (`tabtail mcp`
+stdio -> `tabtail daemon` -> `tabtail native-host` + WebExtension + BiDi -> Firefox 162.0 in
+nested `kwin_wayland --virtual`), median of 5 calls on local interactive fixture:
+
+| Call | `tabtail` (median) | Claude in Chrome S5 (median) |
+|---|---|---|
+| `javascript_tool` `1` | **7.6 ms** | 30 ms |
+| `computer.screenshot` (JPEG, 64.8 KB) | **27 ms** | 180 ms |
+| `computer.left_click` (`ref`) | **11 ms** | 100 ms |
+| `navigate` (local page) | **23 ms** | 688 ms |
+| `read_page` (all) | **11.6 ms** | 1371 ms |
+| `read_page` (interactive) | **11.9 ms** | 329 ms |
+| `get_page_text` | **5.1 ms** | 140 ms |
+| `find` "search box" | **9.7 ms** | 1289 ms |
+
+Verified in the same E2E run: per-conversation tab groups (`tabtail:<session>`),
+`navigator.webdriver === false`, background tab `visibilityState === "visible"` (S7 Option B),
+trusted BiDi clicks (`isTrusted === true`), `file_upload` `~/.ssh` refusal + allowed upload,
+`upload_image` (`ss_1`), `gif_creator` GIF89a export, `read_console_messages`,
+`read_network_requests` (`Authorization: [REDACTED]`), and `browser_batch` (nested refused).
 
 Not done: **S4** (needs a public test endpoint on `oci-edge` and the owner's three web-chat
 accounts: an execution step, left for the go-ahead) and the rest of S6 (side panel behaviour,
