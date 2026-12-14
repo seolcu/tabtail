@@ -52,6 +52,8 @@ sudo rm -f /usr/lib64/firefox/defaults/pref/tabtail-autoconfig.js /usr/lib64/fir
 | `/etc/tabtail-relay/env` | `0640 root:tabtail-relay` | Relay host/port/URL + `TABTAIL_RELAY_DAEMON_SECRET` + `TABTAIL_RELAY_ADMIN_SECRET` (reference copy in Proton Pass `Personal` / `tabtail relay secrets`) |
 | `/etc/systemd/system/tabtail-relay.service` | `0644 root:root` | Hardened systemd service running as `tabtail-relay` user |
 
-### Firewall & proxy changes
+### Firewall, proxy & monitoring
 - `ufw`: allowed `8787/tcp` on `tailscale0` ONLY (`sudo ufw allow in on tailscale0 to any port 8787 proto tcp`). Port 8787 is not exposed publicly.
-- Caddy (`tabtail.seolcu.com`), Uptime Kuma monitors, and `/home/seolcu/프로젝트/server` repo updates: pending `tabtail.seolcu.com` A record (`144.24.71.126`) in `hosting.kr`.
+- `/etc/caddy/Caddyfile`: added `tabtail.seolcu.com` vhost (blocking `/ws/daemon` and `/healthz` with `404`, proxying to `127.0.0.1:8787`, no compression); validated with `caddy validate` and verified all existing `oci-edge` sites still return `200`.
+- Uptime Kuma (`oci-ops`): added `Tabtail Relay Tailnet` (id 55) and `Tabtail Relay HTTPS` (id 56), both with `Discord Alerts` attached.
+- `/home/seolcu/프로젝트/server`: updated `docs/inventory.yaml`, `docs/topology.md`, and `docs/services/tabtail-relay.md`.
