@@ -97,7 +97,7 @@ Minimal TypeScript toolchain targeting Node.js 22+ and Firefox release (Fedora 4
 | 20 MCP tools, names and parameters | Same, clean room from the public tool list (`claude -p --chrome` dump), own descriptions and code | low |
 | Tab group per conversation | Session id per client → `tabGroups` (Firefox 139+) | low |
 | Real input over CDP | BiDi `input.performActions`, server started through Firefox's own `RemoteControlServers.start()` (S3); synthetic fallback | medium: prefs still experimental, UI Nightly-only |
-| Agent tab keeps working while the owner uses another tab | Same placement as Claude Code (inactive tab in the owner's window); the privileged module sets `docShellIsActive = true` on agent tabs (S1) | medium: privileged code |
+| Agent tab keeps working while the owner uses another tab | Same placement as Claude Code (inactive tab in the owner's window); the autoconfig watches agent tab groups (`TabGrouped`/`TabUngrouped`/`TabSwitchDone`) and keeps `docShellIsActive = true` with zero IPC channel (S1, S7) | low-medium: ~45-line autoconfig |
 | `read_page` | DOM-computed tree in a content script, matching Claude in Chrome's output format (its output looks DOM-derived, S6); engine tree kept as an option (S2) | low |
 | `find` with a small hosted model | Local ranking over the tree by default; optional model command | low |
 | `file_upload` | BiDi `input.setFiles`; keep refusing credential paths | low |
@@ -240,10 +240,39 @@ Not done: **S4** (needs a public test endpoint on `oci-edge` and the owner's thr
 accounts: an execution step, left for the go-ahead) and the rest of S6 (side panel behaviour,
 permission prompts).
 
-New open point from S1/S2: **the extension can't reach privileged code directly.** Candidate
-channel: the autoconfig opens a user-only Unix socket (`nsIServerSocket.initWithFilename`, mode
-0600) that only the daemon talks to; or, needing no channel, the autoconfig itself keeps every
-tab in an agent tab group active. Decide in a follow-up spike (S7).
+**S7 privileged channel vs zero-channel autoconfig (2026-12-15, `spikes/s7/`):** tested both
+options in a throwaway Firefox 162.0 profile inside nested `kwin_wayland --virtual` (using a
+read-only symlink overlay of `/usr/lib64/firefox` so system files stay untouched):
+
+| Case (2 s measurement window) | visibility | rAF / 2 s | 100 ms timer / 2 s |
+|---|---|---|---|
+| Foreground tab (baseline) | visible | 120 | 19 |
+| Plain background tab | hidden | 1 | 2 |
+| Option A (`nsIServerSocket.initWithFilename`, mode `0600`) activated | **visible** | **121** | **19** |
+| Option A after user switches away (**without** `TabSwitchDone` guard) | hidden | 16 | 4 |
+| Option A after user switches away (**with** `TabSwitchDone` guard) | **visible** | **120** | **19** |
+| Option A after deactivate | hidden | 2 | 2 |
+| Option B (`tabtail:*` group watcher, zero IPC) background tab | **visible** | **120** | **19** |
+| Option B after user switches away (`TabSwitchDone` re-asserts) | **visible** | **121** | **19** |
+| Option B after `TabUngrouped` | hidden | 2 | 2 |
+
+Findings:
+- Firefox's `AsyncTabSwitcher` resets `docShellIsActive = false` whenever the user switches away
+  from a tab, so **both** options require a `TabSwitchDone` listener in the autoconfig to keep
+  agent tabs live.
+- **Option A** works cleanly (`initWithFilename(file, 0o600, -1)` creates a `0600` socket; 20-call
+  ping latency 0.26–1.39 ms median; note XPCOM `nsIOutputStream.write` truncates non-ASCII unless
+  `TextEncoder` + `nsIBinaryOutputStream` are used).
+- **Option B** works identically with **zero IPC channel**: `TabGrouped` activates the tab,
+  `TabSwitchDone` keeps it active across foreground switches, and `TabUngrouped` restores normal
+  throttling.
+
+**Decision (S7): choose Option B (zero-channel tab-group watcher) for Milestone 2.** Because S2
+already chose a content-script DOM tree for `read_page`, Milestone 2 needs no daemon-to-chrome
+RPC channel — keeping the privileged surface to a small (~45-line) autoconfig with zero socket
+lifecycle or multi-instance collision risk. Option A remains verified in `spikes/s7/` if a later
+milestone needs synchronous daemon-to-chrome RPC (e.g. sub-second `RemoteControlServers` toggle
+or privileged `nsIAccessibilityService`).
 
 ## Milestones
 
