@@ -1,0 +1,12 @@
+{
+  "name": "@tabtail/daemon",
+  "version": "0.8.0-dev",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "tabtail": "./dist/cli.js"
+  },
+  "dependencies": {
+    "@tabtail/shared": "*"
+  }
+}

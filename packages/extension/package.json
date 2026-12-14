@@ -1,0 +1,9 @@
+{
+  "name": "@tabtail/extension",
+  "version": "0.8.0-dev",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tabtail/shared": "*"
+  }
+}

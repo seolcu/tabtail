@@ -1,0 +1,23 @@
+{
+  "name": "tabtail-monorepo",
+  "version": "0.8.0-dev",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/daemon && tsc --noEmit -p packages/extension",
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test 'packages/*/test/*.test.mjs'"
+  },
+  "devDependencies": {
+    "@types/firefox-webext-browser": "^143.0.1",
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
