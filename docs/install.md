@@ -15,6 +15,8 @@ Every file added or modified outside this repository, plus any system packages i
 | `~/.mozilla/native-messaging-hosts/io.github.seolcu.tabtail.json` | `0644` | Firefox native messaging host manifest for `tabtail@seolcu.github.io` |
 | `/usr/lib64/firefox/defaults/pref/tabtail-autoconfig.js` | `0644` | Loads `tabtail.cfg` (`general.config.filename`) |
 | `/usr/lib64/firefox/tabtail.cfg` | `0644` | On-demand `RemoteControlServers` (`defaultPref` only) + S7 `tabtail:*` tab-group liveness |
+| `/usr/local/share/tabtail/tabtail@seolcu.github.io.xpi` | `0644` | AMO unlisted-signed WebExtension (`0.9.0`, signed via `web-ext sign`) |
+| `/usr/lib64/firefox/distribution/policies.json` | `0644` | Firefox `ExtensionSettings` policy (`normal_installed`) pointing at the local signed `.xpi` |
 
 ### Existing files modified (additive only; Brave & Claude in Chrome untouched)
 | Path | Change |
@@ -24,7 +26,7 @@ Every file added or modified outside this repository, plus any system packages i
 | `~/.gemini/antigravity-cli/mcp.json` (via `agy mcp add`) | Added `tabtail` stdio MCP server (`agy mcp add tabtail /home/seolcu/.local/bin/tabtail mcp`) |
 
 ### Firefox extension
-- Pending AMO unlisted signing (`web-ext sign`) once `tabtail AMO API key` is stored in Proton Pass.
+- Signed as unlisted on AMO (`0.9.0`, `tabtail@seolcu.github.io`) via `web-ext sign` using credentials stored in Proton Pass (`Personal` / `tabtail AMO API key`), and installed via `/usr/lib64/firefox/distribution/policies.json`.
 
 ### Rollback (`t16g1`)
 ```bash
@@ -32,7 +34,7 @@ claude mcp remove --scope user tabtail
 opencode mcp remove --global tabtail
 agy mcp remove tabtail
 rm -f ~/.local/bin/tabtail ~/.local/bin/tabtail-native-host ~/.mozilla/native-messaging-hosts/io.github.seolcu.tabtail.json
-sudo rm -f /usr/lib64/firefox/defaults/pref/tabtail-autoconfig.js /usr/lib64/firefox/tabtail.cfg
+sudo rm -f /usr/lib64/firefox/defaults/pref/tabtail-autoconfig.js /usr/lib64/firefox/tabtail.cfg /usr/lib64/firefox/distribution/policies.json /usr/local/share/tabtail/tabtail@seolcu.github.io.xpi
 ```
 
 ---
