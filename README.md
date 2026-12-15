@@ -2,7 +2,7 @@
 
 A Firefox agent browser written from scratch in TypeScript, bringing Claude in Chrome's 20 MCP browser tools to everyday Firefox across coding agents (Claude Code, OpenCode, Antigravity) and web chats (claude.ai, ChatGPT, Gemini).
 
-> **Status: `0.9.0-dev` — Milestones 2 & 3 implemented and tested locally.**
+> **Discontinued 2026-12-15, archived.** The owner moved agent browsing to Orca's built-in browser. Last state: `0.9.0` (AMO-signed unlisted), milestones 2 & 3 implemented and tested locally; the relay deployment was rolled back.
 > The archived v1 Python/JS prototype ("Firefox Agent Bridge") lives at commit [`c24851e`](https://github.com/seolcu/tabtail/tree/c24851e) (v0.7.6; tags `v0.7.0`–`v0.7.5` remain on GitHub).
 
 ## Architecture
